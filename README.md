@@ -58,229 +58,180 @@ iv) Perform face detection with label in real-time video from webcam.
 # Developed by: TAMILSELVI S
 # Reg No: 212225040461
 ```
+
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt
-import os
 
-# =========================
-# LOAD IMAGE
-# =========================
-
-image = cv2.imread('kp.jpeg')
-
-if image is None:
-    print("Error: kp.jpeg not found")
-    print("Current folder:", os.getcwd())
-    print("Files:", os.listdir())
-    raise SystemExit
-
-print("Image loaded successfully!")
-print("Image size:", image.shape)
-
-
-# =========================
-# PART 1: ROI SEGMENTATION
-# =========================
-
-image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-
-plt.imshow(image_rgb)
-plt.title("Original Image")
-plt.axis('off')
-plt.show()
-
-
-# ROI around Spider-Man
-roi = image[100:650, 650:1200]
-
-plt.imshow(cv2.cvtColor(roi, cv2.COLOR_BGR2RGB))
-plt.title("Extracted ROI")
-plt.axis('off')
-plt.show()
-
-
-# Create mask
-mask = np.zeros_like(image)
-mask[100:650, 650:1200] = roi
-
-segmented = cv2.bitwise_and(image, mask)
-
-plt.imshow(cv2.cvtColor(segmented, cv2.COLOR_BGR2RGB))
-plt.title("Segmented ROI")
-plt.axis('off')
-plt.show()
-
-
-# =========================
-# PART 2: EDGE DETECTION
-# =========================
-
-gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-
-blur = cv2.GaussianBlur(gray, (5, 5), 0)
-
-edges = cv2.Canny(blur, 50, 150)
-
-plt.imshow(edges, cmap='gray')
-plt.title("Canny Edge Detection")
-plt.axis('off')
-plt.show()
-
-
-# Contour detection
-contours, _ = cv2.findContours(
-    edges,
-    cv2.RETR_EXTERNAL,
-    cv2.CHAIN_APPROX_SIMPLE
+# Step 1: Load Haar Cascade classifiers
+face_cascade = cv2.CascadeClassifier(
+    cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
 )
 
-result = image.copy()
+eye_cascade = cv2.CascadeClassifier(
+    cv2.data.haarcascades + 'haarcascade_eye.xml'
+)
 
-for c in contours:
+# Check cascade files
+if face_cascade.empty() or eye_cascade.empty():
+    print("Error: Cascade files not loaded!")
+    exit()
 
-    if cv2.contourArea(c) > 50:
+print("Cascade files loaded successfully!")
 
-        x, y, w, h = cv2.boundingRect(c)
+# Step 2: Load grayscale image
+img = cv2.imread('face.jpg', 0)
 
-        cv2.rectangle(
-            result,
-            (x, y),
-            (x + w, y + h),
-            (0, 255, 0),
-            2
-        )
+if img is None:
+    print("Image not found! Check the image path.")
+    exit()
 
-
-plt.imshow(cv2.cvtColor(result, cv2.COLOR_BGR2RGB))
-plt.title("Contour Detection")
+# Step 3: Display original image
+plt.figure(figsize=(6, 5))
+plt.imshow(img, cmap='gray')
+plt.title('Original Image')
 plt.axis('off')
 plt.show()
 
 
-# =========================
-# PART 3: OBJECT DETECTION
-# =========================
+# Step 4: Extract ROI and detect faces
+def detect_face(img):
+    face_img = img.copy()
 
-config_file = 'deploy.prototxt'
-weights_file = 'mobilenet_iter_73000.caffemodel'
+    faces = face_cascade.detectMultiScale(
+        face_img,
+        scaleFactor=1.3,
+        minNeighbors=5
+    )
+
+    for (x, y, w, h) in faces:
+        cv2.rectangle(
+            face_img,
+            (x, y),
+            (x + w, y + h),
+            255,
+            10
+        )
+
+        # Extract Region of Interest
+        roi = img[y:y + h, x:x + w]
+
+        plt.figure()
+        plt.imshow(roi, cmap='gray')
+        plt.title('Extracted Face ROI')
+        plt.axis('off')
+        plt.show()
+
+    return face_img
 
 
-if not os.path.exists(config_file) or not os.path.exists(weights_file):
+# Step 5: Detect eyes
+def detect_eyes(img):
+    eye_img = img.copy()
 
-    print("Model files not found.")
-    print("Skipping Object Detection.")
+    eyes = eye_cascade.detectMultiScale(
+        eye_img,
+        scaleFactor=1.3,
+        minNeighbors=5
+    )
+
+    for (x, y, w, h) in eyes:
+        cv2.rectangle(
+            eye_img,
+            (x, y),
+            (x + w, y + h),
+            255,
+            10
+        )
+
+    return eye_img
+
+
+# Step 6: Display face and eye detection results
+face_result = detect_face(img)
+eye_result = detect_eyes(img)
+
+plt.figure(figsize=(12, 5))
+
+plt.subplot(1, 3, 1)
+plt.imshow(img, cmap='gray')
+plt.title('Original Image')
+plt.axis('off')
+
+plt.subplot(1, 3, 2)
+plt.imshow(face_result, cmap='gray')
+plt.title('Face Detection')
+plt.axis('off')
+
+plt.subplot(1, 3, 3)
+plt.imshow(eye_result, cmap='gray')
+plt.title('Eye Detection')
+plt.axis('off')
+
+plt.tight_layout()
+plt.show()
+
+
+# Step 7: Real-time face detection using webcam
+cap = cv2.VideoCapture(0)
+
+if not cap.isOpened():
+    print("Camera not detected!")
 
 else:
+    while True:
+        ret, frame = cap.read()
 
-    net = cv2.dnn.readNetFromCaffe(
-        config_file,
-        weights_file
-    )
+        if not ret:
+            print("Unable to capture video!")
+            break
 
-    class_labels = {
-        0: 'background',
-        1: 'aeroplane',
-        2: 'bicycle',
-        3: 'bird',
-        4: 'boat',
-        5: 'bottle',
-        6: 'bus',
-        7: 'car',
-        8: 'cat',
-        9: 'chair',
-        10: 'cow',
-        11: 'diningtable',
-        12: 'dog',
-        13: 'horse',
-        14: 'motorbike',
-        15: 'person',
-        16: 'pottedplant',
-        17: 'sheep',
-        18: 'sofa',
-        19: 'train',
-        20: 'tvmonitor'
-    }
+        # Convert frame into grayscale
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
-    (h, w) = image.shape[:2]
+        # Detect faces
+        faces = face_cascade.detectMultiScale(
+            gray,
+            scaleFactor=1.3,
+            minNeighbors=5
+        )
 
-    blob = cv2.dnn.blobFromImage(
-        image,
-        0.007843,
-        (300, 300),
-        127.5
-    )
-
-    net.setInput(blob)
-
-    detections = net.forward()
-
-    object_image = image.copy()
-
-    for i in range(detections.shape[2]):
-
-        confidence = detections[0, 0, i, 2]
-
-        if confidence > 0.5:
-
-            idx = int(detections[0, 0, i, 1])
-
-            label = class_labels.get(
-                idx,
-                "Unknown"
+        # Draw rectangle and label
+        for (x, y, w, h) in faces:
+            cv2.rectangle(
+                frame,
+                (x, y),
+                (x + w, y + h),
+                (0, 255, 0),
+                3
             )
 
-            box = detections[0, 0, i, 3:7] * np.array([
-                w, h, w, h
-            ])
-
-            startX, startY, endX, endY = box.astype("int")
-
-            cv2.rectangle(
-                object_image,
-                (startX, startY),
-                (endX, endY),
+            cv2.putText(
+                frame,
+                'Face Detected',
+                (x, y - 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.8,
                 (0, 255, 0),
                 2
             )
 
-            cv2.putText(
-                object_image,
-                label,
-                (startX, startY - 10),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (255, 0, 0),
-                2
-            )
+        # Display webcam video
+        cv2.imshow('Real-Time Face Detection', frame)
 
+        # Press ESC to exit
+        if cv2.waitKey(1) & 0xFF == 27:
+            break
 
-    plt.imshow(
-        cv2.cvtColor(object_image, cv2.COLOR_BGR2RGB)
-    )
+    # Release camera and close windows
+    cap.release()
+    cv2.destroyAllWindows()
 
-    plt.title("Object Detection (MobileNet-SSD)")
-    plt.axis('off')
-    plt.show()
 
 ```
 ## Output
 
-Original Image:
-
-<img width="862" height="752" alt="image" src="https://github.com/user-attachments/assets/a9442e29-9b58-49ad-9ff9-91aaf16ea193" />
-
-Segmented ROI:
-
-<img width="926" height="737" alt="image" src="https://github.com/user-attachments/assets/4be71bac-ef3d-4607-957a-8cbb22792677" />
-
-Canny Edge Detection:
-
-<img width="847" height="720" alt="image" src="https://github.com/user-attachments/assets/5d798d60-2c29-4ac5-99fe-12f15598bcd7" />
-
-CONTOUR DETECTION:
-
-<img width="900" height="742" alt="image" src="https://github.com/user-attachments/assets/afa6e237-740d-4101-80b9-59e156310fad" />
+<img width="1072" height="827" alt="Screenshot 2026-12-01 135634" src="https://github.com/user-attachments/assets/f430d188-de9b-42c3-83f3-1ec6e827a55e" />
 
 
 
